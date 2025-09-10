@@ -163,6 +163,38 @@ func TestRun(t *testing.T) {
 			},
 		},
 		{
+			name: "ISO 8601 timestamp conversion seconds",
+			args: []string{"2025-09-05T23:21:30Z"},
+			validate: func(t *testing.T, output string, err error) {
+				if err != nil {
+					t.Errorf("Expected no error, got %v", err)
+				}
+				epoch, parseErr := strconv.ParseInt(output, 10, 64)
+				if parseErr != nil {
+					t.Fatalf("Expected epoch seconds, got: %s", output)
+				}
+				if epoch != 1757114490 {
+					t.Errorf("Expected 1757114490, got %d", epoch)
+				}
+			},
+		},
+		{
+			name: "ISO 8601 timestamp conversion nanoseconds",
+			args: []string{"2025-09-05T23:21:30Z", "ns"},
+			validate: func(t *testing.T, output string, err error) {
+				if err != nil {
+					t.Errorf("Expected no error, got %v", err)
+				}
+				epoch, parseErr := strconv.ParseInt(output, 10, 64)
+				if parseErr != nil {
+					t.Fatalf("Expected epoch nanoseconds, got: %s", output)
+				}
+				if epoch != 1757114490000000000 {
+					t.Errorf("Expected 1757114490000000000, got %d", epoch)
+				}
+			},
+		},
+		{
 			name: "invalid timestamp",
 			args: []string{"invalid-timestamp"},
 			validate: func(t *testing.T, output string, err error) {
@@ -194,6 +226,8 @@ func TestTimestampToEpochString(t *testing.T) {
 		{"basic timestamp nanoseconds", "2025-08-31 12:34:56", true},
 		{"unix epoch", "1970-01-01 00:00:00", false},
 		{"Y2K timestamp", "2000-01-01 00:00:00", false},
+		{"ISO 8601 timestamp seconds", "2025-09-05T23:21:30Z", false},
+		{"ISO 8601 timestamp nanoseconds", "2025-09-05T23:21:30Z", true},
 	}
 
 	for _, tt := range tests {
@@ -208,15 +242,36 @@ func TestTimestampToEpochString(t *testing.T) {
 				t.Fatalf("Failed to parse epoch output: %v", parseErr)
 			}
 
-			var backToTimestamp string
-			if tt.outputNs {
-				backToTimestamp = time.Unix(0, epoch).Format(timeFormat)
-			} else {
-				backToTimestamp = time.Unix(epoch, 0).Format(timeFormat)
-			}
+			// For ISO 8601 timestamps, we compare the original time value, not format
+			if strings.Contains(tt.timestamp, "T") && strings.HasSuffix(tt.timestamp, "Z") {
+				var expectedTime time.Time
+				expectedTime, err = time.Parse(isoTimeFormat, tt.timestamp)
+				if err != nil {
+					t.Fatalf("Failed to parse expected time: %v", err)
+				}
 
-			if backToTimestamp != tt.timestamp {
-				t.Errorf("Round trip failed: expected %s, got %s", tt.timestamp, backToTimestamp)
+				var actualTime time.Time
+				if tt.outputNs {
+					actualTime = time.Unix(0, epoch)
+				} else {
+					actualTime = time.Unix(epoch, 0)
+				}
+
+				if !actualTime.Equal(expectedTime) {
+					t.Errorf("Time mismatch: expected %v, got %v", expectedTime, actualTime)
+				}
+			} else {
+				// Regular format - do string comparison
+				var backToTimestamp string
+				if tt.outputNs {
+					backToTimestamp = time.Unix(0, epoch).Format(timeFormat)
+				} else {
+					backToTimestamp = time.Unix(epoch, 0).Format(timeFormat)
+				}
+
+				if backToTimestamp != tt.timestamp {
+					t.Errorf("Round trip failed: expected %s, got %s", tt.timestamp, backToTimestamp)
+				}
 			}
 		})
 	}

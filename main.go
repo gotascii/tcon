@@ -13,6 +13,7 @@ import (
 )
 
 const timeFormat = "2006-01-02 15:04:05"
+const isoTimeFormat = "2006-01-02T15:04:05Z"
 
 func getHelpText() string {
 	return `tcon - Timestamp conversion utility
@@ -125,7 +126,16 @@ func main() {
 }
 
 func timestampToEpochString(timestamp string, outputNs bool) (string, error) {
-	t, err := time.ParseInLocation(timeFormat, timestamp, time.Local)
+	var t time.Time
+	var err error
+
+	// Try ISO 8601 format first
+	if strings.Contains(timestamp, "T") && strings.HasSuffix(timestamp, "Z") {
+		t, err = time.Parse(isoTimeFormat, timestamp)
+	} else {
+		t, err = time.ParseInLocation(timeFormat, timestamp, time.Local)
+	}
+
 	if err != nil {
 		return "", fmt.Errorf("error parsing timestamp: %v", err)
 	}
